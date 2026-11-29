@@ -40,7 +40,7 @@ jobs:
 
       - name: Playwright with Chromium
         run: |
-          npm install --no-save --no-package-lock playwright@1.65.0
+          npm install --no-save --no-package-lock playwright@1.65.1
           npx playwright install --with-deps chromium
 
       # Unraid's own stylesheets, so the pages look and lay out as on a server.
@@ -96,6 +96,15 @@ jobs:
         run: |
           node plugin/test/plugin_controls.mjs
           THEME=white node plugin/test/plugin_controls.mjs
+
+      # Plugins page: a description that cannot wrap must not push the Remove button out of view.
+      - name: Check Plugins table
+        if: matrix.plugin == 'fvplus'
+        env:
+          UNRAID_WEBGUI: ${{ runner.temp }}/webgui
+        run: |
+          node plugin/test/plugins_table.mjs
+          THEME=white node plugin/test/plugins_table.mjs
 
       # Group icons (#40): the browser side on FolderView3's host pages, the server side in PHP
       # (the runner image brings PHP 8.3), and both through a server set up like Unraid's
