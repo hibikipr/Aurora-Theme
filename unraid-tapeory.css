@@ -161,6 +161,7 @@
     --tp-input-border: #d7dbe3;
     --tp-primary: #2563eb;
     --tp-primary-ii: #06b6d4;
+    --tp-gradient-end: #0b7fa0;
     --tp-primary-soft: rgba(37, 99, 235, 0.1);
     --tp-tab-active: #ffffff;
     --tp-primary-text: #ffffff;
@@ -235,7 +236,10 @@
 :root:is(.Theme--black, .Theme--white) {
     --tp-font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
     --tp-font-heading: "Space Grotesk", var(--tp-font-body);
-    --tp-gradient: linear-gradient(135deg, var(--tp-primary), var(--tp-primary-ii));
+    /* The accent gradient carries button text (--tp-primary-text), so it ends in
+       --tp-gradient-end where --tp-primary-ii would be too light behind that text (White:
+       white text on cyan). */
+    --tp-gradient: linear-gradient(135deg, var(--tp-primary), var(--tp-gradient-end, var(--tp-primary-ii)));
     --tp-r-sm: 8px;
     --tp-r-md: 12px;
     --tp-r-full: 999px;
@@ -1215,16 +1219,122 @@
         letter-spacing: -0.01em;
     }
 
+    /* Community Applications' buttons: on the app cards ("Info", "Support", "Install" /
+       "Actions"; "Docker Hub", "Similar") and in the app panel ("Install", "Support", "Pin App",
+       "All Apps", "Profile", "Favourite", "CLOSE", ...). The released Community Applications
+       paints them with a glossy two-way gradient, a 15px corner and an orange hover, the
+       newest with a grey tint and orange / red action buttons, and both set the text colour
+       with !important. They now look exactly like the theme's other buttons (see "Buttons"):
+       the same variables, border, pill, font, size and hover. Like those they do not move on
+       hover. Only looks are set here; where Community Applications places a button stays. */
     .caButton {
-        border: 1px solid var(--tp-input-border);
+        padding: 8px 16px;
+        border: var(--button-border);
         border-radius: var(--tp-r-full);
+        color: var(--button-text-color) !important;
+        background: var(--button-background) !important;
+        background-size: auto;
+        box-shadow: none;
         font-family: var(--tp-font-heading);
+        font-size: 1.2rem;
         font-weight: 600;
+        line-height: 1.6rem;
+        letter-spacing: 0;
+        text-decoration: none;
+        text-transform: none;
+        transition: box-shadow 0.35s var(--tp-ease), border-color 0.35s var(--tp-ease), color 0.35s var(--tp-ease);
     }
 
     .caButton:hover {
         border-color: var(--tp-primary);
+        color: var(--hover-button-text-color) !important;
+        background: var(--hover-button-background) !important;
+        box-shadow: var(--tp-shadow-sm);
+    }
+
+    /* The label is often a link or span inside the button, which Community Applications
+       colours on its own. */
+    .caButton :is(a, span) {
+        color: inherit !important;
+        text-decoration: none;
+    }
+
+    .caButton:focus-visible {
+        outline: 2px solid var(--tp-primary);
+        outline-offset: 2px;
+    }
+
+    /* The app's main action ("Install", or "Actions" when there are several) takes the theme's
+       primary style, as "Check" / "Start" on Main's Array Operation cards (.tp-op-primary): the
+       accent gradient with a glow, and on hover the outline of the theme's other buttons.
+       On the cards that is .actionsButton (not Docker Hub's "Similar"), in the newest
+       Community Applications .infoButtonAction; in the app panel .actionsPopup, and in the
+       newest one's sticky row (where .actionsPopup is every action) only .actionsInstall. */
+    :is(.actionsButton:not(.similarSearch), .infoButtonAction, .actionsPopup:not(.popupStickyActions > *),
+        .popupStickyActions > .actionsInstall).caButton:not(:hover) {
+        border-color: transparent;
         color: var(--tp-primary-text) !important;
+        background: var(--tp-gradient) !important;
+        box-shadow: 0 10px 22px -14px var(--tp-primary);
+    }
+
+    /* On a card the buttons sit in one row with a small gap. The row stays a block: the type,
+       favourite and pin icons in it are floated right. */
+    .ca_bottomLine .caButton {
+        margin: 0 0.6rem 0 0;
+        vertical-align: middle;
+    }
+
+    /* Community Applications places the row right under the card's category line, sized for its
+       own smaller buttons: these taller ones touched the text above and left twice the gap to
+       the description. In the released Community Applications the row moves down to sit midway
+       between the two (the coming one has no category line and is already centred:
+       .tp-ca-fixed). The type, favourite and pin icons at the row's right are as tall as the
+       buttons, so their symbols line up with the button text. */
+    &:not(.tp-ca-fixed) .ca_bottomLine {
+        translate: 0 1rem;
+    }
+
+    .ca_bottomLine > span {
+        padding-top: 0;
+        line-height: 3.4rem;
+    }
+
+    /* The app panel's header in the released Community Applications: the name, author and
+       buttons sit in a box placed over a header of a fixed height, so buttons that wrap (a
+       phone, a long translation) piled up without a gap and ran into the description below.
+       Here the header grows with its content and wrapped buttons keep a gap, which is what the
+       coming Community Applications does itself (left alone: .tp-ca-fixed). */
+    &:not(.tp-ca-fixed) .ca_popupIconArea {
+        display: flex;
+        align-items: flex-start;
+        gap: 1.6rem;
+        height: auto;
+        min-height: 15.5rem;
+    }
+
+    &:not(.tp-ca-fixed) .ca_popupIconArea > .popupIcon {
+        flex: none;
+    }
+
+    &:not(.tp-ca-fixed) .ca_popupIconArea > .popupInfo {
+        position: static;
+        display: flex;
+        flex: 1;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.6rem 1rem;
+        min-width: 0;
+        padding-top: 3rem;
+    }
+
+    &:not(.tp-ca-fixed) .ca_popupIconArea > .popupInfo > :is(.popupName, .popupAuthorMain, .popupMaintainerLine, .ca_red) {
+        flex-basis: 100%;
+        margin-block: 0;
+    }
+
+    &:not(.tp-ca-fixed) .ca_popupIconArea > .popupInfo > .caButton {
+        margin: 0;
     }
 
     /* ======================================================================
@@ -2531,11 +2641,11 @@
     }
 
     #tblDiskLocation .grid-container > div,
-    #tblDiskLocation .flex-container-layout_h {
+    #tblDiskLocation :is(.flex-container-layout_h, .flex-container-layout_v) {
         margin: 0;
     }
 
-    #tblDiskLocation .flex-container-layout_h > div {
+    #tblDiskLocation :is(.flex-container-layout_h, .flex-container-layout_v) > div {
         box-sizing: border-box;
         display: flex;
         flex-direction: row;
@@ -2553,13 +2663,24 @@
         transition: transform 0.35s var(--tp-ease), border-color 0.35s var(--tp-ease), box-shadow 0.35s var(--tp-ease);
     }
 
-    #tblDiskLocation .flex-container-layout_h > div:hover {
+    #tblDiskLocation :is(.flex-container-layout_h, .flex-container-layout_v) > div:hover {
         border-color: var(--tp-primary);
         box-shadow: var(--tp-shadow-sm);
         transform: translateY(-1px);
     }
 
-    #tblDiskLocation .flex-container-middle_h {
+    /* Bays of a group with standing drives ("vertical" tray direction): the same card, standing,
+       with the state dot above the bay number (#42) */
+    #tblDiskLocation .flex-container-layout_v > div {
+        flex-direction: column;
+        justify-content: center;
+        gap: 0.4rem;
+        width: 4.8rem !important;
+        height: 6rem !important;
+        padding: 0.6rem 0;
+    }
+
+    #tblDiskLocation :is(.flex-container-middle_h, .flex-container-middle_v) {
         display: none;
     }
 
@@ -2583,33 +2704,33 @@
     /* Empty bays fade back; bays with a drive take the colour of its state (the colours of the
        bay's orbs, listed by enhance.js in data-tp-orbs; without page enhancements the bays keep
        the plugin's look). */
-    #tblDiskLocation .flex-container-layout_h > div[data-tp-orbs~="grey"] {
+    #tblDiskLocation :is(.flex-container-layout_h, .flex-container-layout_v) > div[data-tp-orbs~="grey"] {
         opacity: 0.55;
     }
 
-    #tblDiskLocation .flex-container-layout_h > div[data-tp-orbs~="grey"] .flex-container-end b {
+    #tblDiskLocation :is(.flex-container-layout_h, .flex-container-layout_v) > div[data-tp-orbs~="grey"] .flex-container-end b {
         color: var(--tp-muted);
         font-weight: 500;
     }
 
-    #tblDiskLocation .flex-container-layout_h > div[data-tp-orbs~="green"] {
+    #tblDiskLocation :is(.flex-container-layout_h, .flex-container-layout_v) > div[data-tp-orbs~="green"] {
         border-color: var(--tp-success-text);
         background: color-mix(in srgb, var(--tp-success-bg) 70%, var(--tp-subtle)) !important;
     }
 
-    #tblDiskLocation .flex-container-layout_h > div[data-tp-orbs~="yellow"] {
+    #tblDiskLocation :is(.flex-container-layout_h, .flex-container-layout_v) > div[data-tp-orbs~="yellow"] {
         border-color: var(--tp-warn-text);
         background: color-mix(in srgb, var(--tp-warn-bg) 80%, var(--tp-subtle)) !important;
         box-shadow: 0 0 0 3px color-mix(in srgb, var(--tp-warn-text) 18%, transparent);
     }
 
-    #tblDiskLocation .flex-container-layout_h > div[data-tp-orbs~="red"] {
+    #tblDiskLocation :is(.flex-container-layout_h, .flex-container-layout_v) > div[data-tp-orbs~="red"] {
         border-color: var(--tp-danger);
         background: color-mix(in srgb, var(--tp-danger-soft) 100%, var(--tp-subtle)) !important;
         box-shadow: 0 0 0 3px var(--tp-danger-soft);
     }
 
-    #tblDiskLocation .flex-container-layout_h > div[data-tp-orbs~="blue"] {
+    #tblDiskLocation :is(.flex-container-layout_h, .flex-container-layout_v) > div[data-tp-orbs~="blue"] {
         border-color: var(--tp-primary);
         background: color-mix(in srgb, var(--tp-primary-soft) 100%, var(--tp-subtle)) !important;
     }

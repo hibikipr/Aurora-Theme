@@ -29,7 +29,19 @@ function parts() {
     const display = document.getElementById('displaybox');
     const style = getComputedStyle(display);
     const area = display.getBoundingClientRect();
+    // The first card's button row: the gap to the text above it and to the description below.
+    let row = null;
+    for (const card of document.querySelectorAll('.mainArea .ca_holder')) {
+        const button = card.querySelector('.ca_bottomLine .caButton');
+        const description = card.querySelector('.cardDescription, .cardDesc');
+        const texts = [...card.querySelectorAll('.ca_applicationName, .ca_author, .cardCategory, .ca_categories')].filter(node => node.getBoundingClientRect().height);
+        if (!button || !description || !texts.length || !button.getBoundingClientRect().width) continue;
+        const above = Math.max(...texts.map(node => node.getBoundingClientRect().bottom));
+        row = { above: Math.round(button.getBoundingClientRect().top - above), below: Math.round(description.getBoundingClientRect().top - button.getBoundingClientRect().bottom) };
+        break;
+    }
     return {
+        row,
         marked: document.documentElement.classList.contains('tp-ca-fixed'),
         modern: document.body.classList.contains('asga-active'),
         contentLeft: area.left + parseFloat(style.paddingLeft),
@@ -41,6 +53,21 @@ function parts() {
         menu: box(document.querySelector('.menuItems')),
         grid: box(document.querySelector('.mainArea')),
         cards: document.querySelectorAll('#asga-view [class*="card"], .mainArea .ca_holder').length,
+    };
+}
+
+/** In the page: where the buttons in the open app panel's header are, and the description under them. */
+function panelHeader() {
+    const info = document.querySelector('.ca_popupIconArea > .popupInfo');
+    const description = document.querySelector('.popupDescription');
+    if (!info || !description) return null;
+    const boxes = [...info.querySelectorAll('.caButton')].map(node => node.getBoundingClientRect()).filter(box => box.width);
+    return {
+        piled: boxes.some((a, first) => boxes.some((b, second) => second > first && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)),
+        buttonBottom: Math.round(Math.max(...boxes.map(box => box.bottom))),
+        buttonRight: Math.round(Math.max(...boxes.map(box => box.right))),
+        descriptionTop: Math.round(description.getBoundingClientRect().top),
+        right: Math.round(info.getBoundingClientRect().right),
     };
 }
 
@@ -82,6 +109,10 @@ for (const modern of [true, false]) {
             if (now[name] && now[name].left < now.contentLeft - 1) fail(`${name} starts at ${Math.round(now[name].left)} px, left of the content (${Math.round(now.contentLeft)} px), under the sidebar or off the page`);
             if (now[name] && now[name].right > now.contentRight + 1) fail(`${name} runs past the content's right edge`);
         }
+        // Community Applications' cards: the buttons keep clear of the text above and the
+        // description below, and sit midway between them.
+        if (now.row && (now.row.above < 4 || now.row.below < 4)) fail(`a card's buttons touch the text around them (${now.row.above} px above, ${now.row.below} px below)`);
+        if (now.row && Math.abs(now.row.above - now.row.below) > 6) fail(`a card's buttons are not centred between the text above and the description (${now.row.above} px above, ${now.row.below} px below)`);
         if (errors.length) fail('script errors: ' + [...new Set(errors)].join('; '));
         if (shots) {
             fs.mkdirSync(shots, { recursive: true });
@@ -89,6 +120,34 @@ for (const modern of [true, false]) {
         }
         await context.close();
     }
+}
+// The app panel that opens from a card, at desktop and phone width: its buttons must not pile
+// up on each other or run into the description below them (they wrap on a phone).
+for (const width of [1551, 390]) {
+    const label = `${ca} Community Applications, ${layout} layout, app panel, ${width} px`;
+    const context = await browser.newContext({ viewport: { width, height: 900 } });
+    await context.addInitScript(() => { try { localStorage.setItem('asga_view_off', '1'); } catch (error) { /* storage blocked */ } });
+    const tab = await context.newPage();
+    await tab.goto(origin + '/Apps', { waitUntil: 'load' });
+    for (let dialog = 0; dialog < 3; dialog++) await tab.locator('.sweet-alert button.confirm:visible').first().click({ timeout: 4000 }).catch(() => {});
+    const ready = await tab.waitForFunction(() => document.querySelectorAll('.mainArea .ca_holder').length > 3, null, { timeout: 90000 }).then(() => true, () => false);
+    if (!ready) {
+        console.log(`note ${label}: Community Applications' feed did not load; panel not checked`);
+        await context.close();
+        continue;
+    }
+    await tab.locator('.ca_holder .caButton:visible').first().click();
+    const opened = await tab.waitForSelector('.ca_popupIconArea > .popupInfo .caButton', { timeout: 15000 }).then(() => true, () => false);
+    await tab.waitForTimeout(1500);
+    const panel = opened && await tab.evaluate(panelHeader);
+    if (!panel) problems.push(`${label}: the panel did not open`);
+    else {
+        if (panel.piled) problems.push(`${label}: buttons in the header lie on top of each other`);
+        if (panel.buttonBottom > panel.descriptionTop + 1) problems.push(`${label}: the header's buttons (bottom ${panel.buttonBottom}) run into the description (top ${panel.descriptionTop})`);
+        if (panel.buttonRight > panel.right + 1) problems.push(`${label}: a header button runs past the panel's right edge`);
+    }
+    if (shots) await tab.screenshot({ path: path.join(shots, `apps-${ca}-${layout}-panel-${width}.png`) });
+    await context.close();
 }
 await browser.close();
 if (problems.length) {
