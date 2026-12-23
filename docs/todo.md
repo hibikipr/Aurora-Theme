@@ -88,6 +88,23 @@
   - [ ] 4 new Chinese texts not reviewed.
 - **Done when:** released, and the reporter confirms the tile.
 
+## Docker icons flicker: Unraid's icon fallback loops when question.png is missing
+
+- **Status:** fixed (merged 2026-12-23, dev build 2026.12.23.1137-dev); cause found, an Unraid 7.3.2 bug.
+- **Reported:** the user, 2026-12-23, Tower (Aurora view, no FolderView): row icons flicker constantly; the console shows hundreds of `GET /plugins/dynamix.docker.manager/images/question.png 404` a second, on every page, also with `?aurora=off`.
+- **Cause:** a container without an icon gets `<img src=".../question.png" onerror="this.src='.../question.png';">` (no `this.onerror=null` in the user's Unraid; 7.3's source has it). With question.png answering 404, each failure sets it again: an endless loop. The first fix (strip signature, 012cef5) was a real defect but not this.
+- **Done:** `stopIconFallbackLoop()` in enhance.js: a capture-phase error listener on document; when an image of question.png fails, it removes the handler and shows `NO_ICON` (an inline SVG), once. Check: `nested_groups.mjs` serves question.png as 404 and gives an icon the looping onerror: 1109 requests in 1.5 s on the old code, at most 2 with the fix.
+- **Why question.png was missing:** Unraid 7.3.2's Docker manager deletes the shared question.png when an icon-less container is removed or updated with the cache option ([unraid/webgui#2691](https://github.com/unraid/webgui/issues/2691), fixed by PR #2693 in 7.4.0 and 7.4.1, not in 7.3.2). On the user's server the loop wrote 176,663 lines to nginx's error log, filled the 128 MB `/var/log` and stopped the Unraid API (the `/graphql` WebSocket failed). A reboot restores the file; 7.4.x keeps it. Aurora's guard keeps the loop away on 7.3.x as long as Aurora is on.
+- **Done when:** released (the guard stays useful for servers on Unraid 7.3.x).
+
+## Custom fonts (#50)
+
+- **Status:** done on `feature/custom-fonts`, not yet on a real server.
+- **Reported:** JustinBayette, 2026-12-22: wants to use fonts such as JetBrains Mono.
+- **Done:** Fonts setting "Custom" with three names (`font_text`, `font_heading`, `font_mono`); each is a font installed on the viewing device or one uploaded on the settings page. `include/FontsLib.php` keeps uploads in `/boot/config/plugins/Aurora-Theme/fonts/` (SHA-1 file names, `fonts.json` maps names to files, checked by content, 2 MB, 20 fonts at most), `include/fonts.php` serves and takes them (URL-encoded base64, like group icons); `AuroraTheme.page` writes the @font-face rules and the font variables. The code font is one variable now, `--tp-font-mono` (eleven rules used to list it). Choosing "Custom" and each upload show the limits in Unraid's dialog (swal; Upload asks with Upload / Cancel; without swal the upload goes ahead). Checks: `plugin/test/fonts_lib.php`, the font part of `group_icons_stack.sh` (nginx with Unraid's login and csrf checks), `custom_fonts.sh` (settings page on the fake server: upload, Apply, pages use it, delete; Black, White, 390 px).
+- **Open:** Unraid's own parts that name its fonts directly (clear-sans, bitstream) keep Inter, as with the Aurora fonts. One file per font: a family with separate bold and italic files gets the regular file for all of them (a variable font avoids that). The new texts are English in es_ES and zh_CN until the translators add them.
+- **Done when:** checked on the test VM with a real font file, then released.
+
 ## Docker tab: "Ungrouped" closes after a container action
 
 - **Status:** fixed in the stable release after 2026.12.19.1213 (broken in 2026.12.19.1213).
@@ -95,6 +112,14 @@
 - **Cause:** #47 set each row's state to `section.collapsed || section.hidden`; "Ungrouped" has no `hidden`, so its rows got `undefined`, and `classList.toggle('tp-filtered-out', undefined)` flips the class instead of clearing it. Every redraw of the list (busy mark, reload after the action) flipped the section between shown and hidden. Found with a DOM breakpoint on the FolderView3 host.
 - **Done:** `hidden: false` on Ungrouped and Orphans, `Boolean()` where the state is set and used. Check: `nested_groups.mjs` redraws the list three times and fails on the old code.
 - **Done when:** released.
+
+## CI: every FolderView Plus edge case fails with "configuration is busy"
+
+- **Status:** fixed (merged 2026-12-23); the edge-case runs on b28574c and d7a0bc7 passed.
+- **Reported:** CI, `folderview-edge-cases.yml`, dev push 2026-12-19 (4e1460c) and main 2026-12-21: every `plus ...` case fails on both sides, Aurora and FolderView Plus alone, with "Request failed for .../read.php?type=docker. HTTP 400 - FolderView Plus configuration is busy" and 0 folders.
+- **Cause:** FolderView Plus 2026.12.18.10 reads and writes its configuration only while `/boot/config/plugins/folderview.plus/version` (written by its installer) holds a version (`fvplusAcquireBackupLifecycleLock()` in `server/lib.backup-lifecycle.php`). The fake server copied the plugin without running the installer, so the file was missing. Checked with `read.php` in a php:8.3-cli container: without the file the same error, with it the folders.
+- **Done:** `plugin/test/unraid-sim/scenario.mjs` writes `version` (taken from FolderView Plus's .plg) like a real install.
+- **Done when:** the edge-case workflow passes the `plus ...` cases again. The "plus 300 containers" timing note below can only be judged after that.
 
 ## CI: FolderView3 checks fail now and then on the side without Aurora
 
