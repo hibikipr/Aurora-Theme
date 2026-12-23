@@ -102,7 +102,7 @@ Settings are under **Settings → User Utilities → Aurora Theme**.
 - **Settings and Tools**: a search field and a Favourites section; star any card to pin it at the top. The tool pages get readable help text: notes and warnings as callouts, command output in monospaced boxes, and the Diagnostics file list as cards. Help boxes and notices look the same everywhere.
 - **Users**: user cards with avatars or coloured initials, roles, search and an "Add user" button.
 - **Stats**: its own Stats tab with CPU, memory, network and disk charts, collected once a minute. It replaces the Dynamix System Statistics plugin, so remove that one first.
-- **Settings page**: switches for colours, layout, enhancements and the Stats tab, an accent colour, and the fonts (Aurora's Inter and Space Grotesk, or Unraid's own Clear Sans); updates from the GitHub releases, automatically (on by default, checked weekly; after an update the next page shows what changed, with the notes of every release since your previous version) or with "Check for updates" and "Update now", from the stable releases or, if you like to test, the dev builds, with a choice of which automatic updates send an Unraid notification (all, failures only, none); a form that opens a pre-filled GitHub issue.
+- **Settings page**: switches for colours, layout, enhancements and the Stats tab, an accent colour, and the fonts (Aurora's Inter and Space Grotesk, Unraid's own Clear Sans, or your own for text, headings and code: one installed on your computer, or a font file you upload, kept on the flash drive); updates from the GitHub releases, automatically (on by default, checked weekly; after an update the next page shows what changed, with the notes of every release since your previous version) or with "Check for updates" and "Update now", from the stable releases or, if you like to test, the dev builds, with a choice of which automatic updates send an Unraid notification (all, failures only, none); a form that opens a pre-filled GitHub issue.
 
 ## Dev builds
 
@@ -134,6 +134,7 @@ Files in `/boot/config/plugins/Aurora-Theme/` on the flash drive load after the 
 The theme follows the language set in Unraid (**Settings > Display Settings**). Unraid's language packs translate Unraid's own words; the text the theme adds comes from one file per language in this repository. Where a text has no translation yet, it stays English.
 
 - **Simplified Chinese** (`zh_CN`): complete, reviewed by a native speaker (thanks to gldl137).
+- **Spanish (Spain)** (`es_ES`): complete, contributed by PoMpls (#49).
 
 To add a language or correct one, see [docs/translating.md](docs/translating.md). A translation file can also be tried on your own server without a new release.
 

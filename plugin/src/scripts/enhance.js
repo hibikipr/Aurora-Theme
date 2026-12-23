@@ -89,7 +89,8 @@
   // The first `max` of them are shown and "+n" for the rest; each icon's tooltip is the app's
   // name. An app with a target (the element whose click opens its menu) opens that menu when
   // its icon is clicked. The strip is only rebuilt when the apps or their states change.
-  //   apps: [{ name, src, state: 'running' | 'paused' | 'stopped', update, target }]
+  //   apps: [{ name, src, glyph, state: 'running' | 'paused' | 'stopped', update, target }]
+  //   (glyph: the classes of a font icon, for an app whose icon is one instead of an image)
   const STRIP_ORDER = { running: 0, paused: 1, stopped: 2 };
   /**
    * Draws a strip of app icons (a group's or a folder's members) with at most max icons, apps with
@@ -105,7 +106,10 @@
       strip.addEventListener('click', openFromStrip);
       strip.addEventListener('keydown', openFromStrip);
     }
-    const signature = apps.map(function (app) { return app.name + ':' + app.state + (app.update ? ':u' : '') + (app.target ? '' : ':-'); }).join('|');
+    // The icon is part of it: Unraid swaps a container's image for its "no image" icon when it fails
+    // to load, and a strip that kept the first one it saw showed that icon until the next start or
+    // stop, then the real one again.
+    const signature = apps.map(function (app) { return app.name + ':' + app.state + (app.update ? ':u' : '') + (app.target ? '' : ':-') + ':' + (app.glyph || app.src || ''); }).join('|');
     if (strip.dataset.apps === signature) return;
     strip.dataset.apps = signature;
     const shown = apps.slice(0, max).map(function (app) {
@@ -117,6 +121,11 @@
         item.setAttribute('role', 'button');
         item.tabIndex = 0;
       }
+      if (app.glyph && !app.src) {
+        item.classList.add('tp-app-glyph');
+        item.append(element('i', app.glyph));
+        return item;
+      }
       const image = element('img');
       image.src = app.src || '/plugins/dynamix.docker.manager/images/question.png';
       image.alt = '';
@@ -127,6 +136,19 @@
     if (apps.length > max) shown.push(element('span', 'tp-app-more', '+' + (apps.length - max)));
     strip.replaceChildren(...shown);
     strip.hidden = !apps.length;
+  }
+
+  /**
+   * The icon of one of Unraid's app elements (a row's or chip's icon trigger) for an icon strip:
+   * { src } for an image, { glyph } for a font icon (a container whose template names a Font
+   * Awesome or Unraid icon, drawn as <i class="fa fa-... img">), or {} when it has none.
+   */
+  function appPicture(trigger) {
+    const picture = trigger && trigger.querySelector('img, i');
+    if (!picture) return {};
+    if (picture.tagName === 'IMG') return { src: picture.src };
+    const glyph = [...picture.classList].filter(function (name) { return name !== 'img'; }).join(' ');
+    return glyph ? { glyph: glyph } : {};
   }
 
   /**
@@ -2134,9 +2156,9 @@
         updateSectionHeader(header, section, {
           noun: 'container',
           app: function (item) {
-            const image = item.row.querySelector('td.ct-name img.img');
             const trigger = item.row.querySelector('td.ct-name span.hand[id]');
-            return { name: item.name, src: image && image.src, state: item.paused ? 'paused' : item.running ? 'running' : 'stopped', update: item.update, target: trigger };
+            const picture = appPicture(trigger);
+            return { name: item.name, src: picture.src, glyph: picture.glyph, state: item.paused ? 'paused' : item.running ? 'running' : 'stopped', update: item.update, target: trigger };
           },
         });
         const load = sectionLoad(section.items);
@@ -3237,9 +3259,9 @@
   function chipApps(chips) {
     return chips.map(function (chip) {
       const hand = chip.querySelector(':scope > span.hand');
-      const image = hand && hand.querySelector('img');
+      const picture = appPicture(hand);
       const state = chip.classList.contains('paused') ? 'paused' : chip.classList.contains('started') ? 'running' : 'stopped';
-      return { name: chipName(chip), src: image && image.src, state: state, update: chipUpdate(chip), target: hand };
+      return { name: chipName(chip), src: picture.src, glyph: picture.glyph, state: state, update: chipUpdate(chip), target: hand };
     });
   }
 
@@ -4789,8 +4811,8 @@
         updateSectionHeader(header, section, {
           noun: 'VM',
           app: function (item) {
-            const image = item.trigger && item.trigger.querySelector('img');
-            return { name: item.name, src: image && image.src, state: item.paused ? 'paused' : item.running ? 'running' : 'stopped', target: item.trigger };
+            const picture = appPicture(item.trigger);
+            return { name: item.name, src: picture.src, glyph: picture.glyph, state: item.paused ? 'paused' : item.running ? 'running' : 'stopped', target: item.trigger };
           },
         });
         order.push(header);
@@ -5422,6 +5444,29 @@
     });
   }
 
+  // A grey box for an app without a picture, drawn by the browser itself (no request).
+  const NO_ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="4" y="4" width="40" height="40" rx="9" fill="#8a94a6" fill-opacity="0.28"/><path d="M15 19l9-5 9 5v10l-9 5-9-5z" fill="none" stroke="#8a94a6" stroke-width="2.5" stroke-linejoin="round"/><path d="M15 19l9 5 9-5M24 24v10" fill="none" stroke="#8a94a6" stroke-width="2.5" stroke-linejoin="round"/></svg>');
+
+  /**
+   * Ends Unraid's icon fallback when its fallback picture fails too. Unraid gives each container
+   * icon onerror="this.src='.../question.png'" (older versions without this.onerror=null), so on a
+   * server where question.png does not load (404) every failure sets it again: hundreds of
+   * requests a second and icons that flicker. Listening in the capture phase runs before the
+   * image's own handler; it removes that handler and shows NO_ICON instead, once.
+   */
+  function stopIconFallbackLoop() {
+    document.addEventListener('error', function (event) {
+      const image = event.target;
+      if (!(image instanceof HTMLImageElement)) return;
+      if (!/\/dynamix\.docker\.manager\/images\/question\.png(\?|$)/.test(image.getAttribute('src') || '')) return;
+      image.onerror = null;
+      image.removeAttribute('onerror');
+      image.src = NO_ICON;
+    }, true);
+  }
+
+  // At once, not when the page is ready: the list may already be failing by then.
+  try { stopIconFallbackLoop(); } catch (error) { console.error('Aurora Theme:', error); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();
